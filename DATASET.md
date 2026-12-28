@@ -1,78 +1,59 @@
-# SpheraQA data
+# SpheraQA Dataset Specification
 
-SpheraQA contains 22,197 evaluation questions associated with 7,686 complete FOA recordings. A recording can support several questions. The dataset provides the waveform, question, reference answer and scoring specification needed to evaluate a model's response.
+SpheraQA evaluates spatial-audio perception, multi-source relations, and higher-order spatial reasoning on **14,600 English questions** spanning a uniform **3-level × 18-task** taxonomy. Every question is scored deterministically by `evaluate_spheraqa.py` without external judge models.
 
-## Recording conditions and question families
+## Subsets
 
-| Subset | Recordings | Questions | Content |
-| --- | ---: | ---: | --- |
-| `spatial_scene` | 7,038 | 20,469 | Spatial perception, source relations, identity and position, distance changes, and geometric reasoning |
-| `controlled_reasoning` | 432 | 1,296 | Source selection followed by yaw, elevation measurement or comparison with a specified bearing |
-| `height_selection` | 216 | 432 | Selection by Cartesian height followed by azimuth reporting |
+1. **`SpheraQA-Core` (9,000 questions, 4,323 recordings, 17.21 h)**
+   - Exactly **500 questions per canonical task** across all 18 tasks (`3,000` per level).
+   - Combines simulated FOA scenes (`6,640`), controlled propagation/causal FOA scenes (`932`), STARSS23 (`1,339`), and LOCATA (`89`) recordings, all in 16 kHz 4-channel `ACN/SN3D` float32 WAV format.
+2. **`SpheraQA-RealWorld-A` (3,200 questions, 844 recordings, 4.63 h)**
+   - Captured with Zoom H3-VR microphones across four acoustic environments (`small_indoor`, `medium_indoor`, `large_indoor`, `quiet_outdoor`).
+   - Covers 11 of the 18 canonical tasks (`2,960` four-way multiple-choice + `240` numeric fill-in-the-blank questions).
+3. **`SpheraQA-RealWorld-B` (2,400 questions, 885 clips, 3.06 h)**
+   - Sourced from YouTube 360° four-channel Ambisonics audio tracks with three-annotator consensus spatial labels.
+   - Covers 6 of the 18 canonical tasks (all four-way multiple-choice).
+   - For copyright compliance, raw YouTube audio is not redistributed; the release includes `realworld_b_youtube_manifest.jsonl`, English-cleaned `realworld_b_consensus_annotations.jsonl`, and `prepare_realworld_b.py`.
 
-The three levels describe what a question asks the model to do. L1 asks for spatial attributes such as direction, distance, coordinates, source count or a trajectory. L2 asks for relations between sources or the listener's turn. L3 combines source identification or selection with another operation, such as a rotation, a comparison or a change over time.
+## Record Fields (`spheraqa.jsonl`)
 
-All waveforms have four channels at 16 kHz, ordered **W, Y, Z, X** under ACN/SN3D. The listener faces positive X; positive Y is left and positive Z is up. Azimuth is 0° in front, +90° to the left, −90° to the right and ±180° behind. Elevation is 0° on the horizontal plane and positive above it. Distances are in metres.
-
-### Controlled reasoning
-
-These recordings combine AISHELL speech and FSD50K environmental sounds in scenes with two, three or four virtual emitters. The 432 recordings cover each source count equally, with 216 static and 216 moving scenes; speech, environmental and mixed content each appear in 144 scenes. Each recording supplies three questions. The four task families each contain 324 questions:
-
-| Task | Required operation |
+| Field | Description |
 | --- | --- |
-| `spatial_rank_then_yaw` | Select a source by radial distance, then calculate its azimuth after a listener rotation |
-| `onset_then_yaw` | Identify the first reference sound heard in the main window, then calculate its rotated azimuth |
-| `height_rank_then_elevation` | Select a source by Cartesian height, then report its elevation |
-| `elevation_rank_then_bearing` | Select a source by elevation, then calculate its shortest azimuthal distance from a specified bearing |
+| `id` | Unique canonical identifier (`spheraqa_{core,rwa,rwb}_{task}_{index}`) |
+| `subset` | `SpheraQA-Core`, `SpheraQA-RealWorld-A`, or `SpheraQA-RealWorld-B` |
+| `split` | `test` |
+| `level` | `L1`, `L2`, or `L3` |
+| `task` | One of the 18 canonical task identifiers |
+| `sub_metric` | Fine-grained metric or diagnostic tag inside `task` |
+| `domain` | Source recording/simulation domain |
+| `recording_id` | SHA-256 of the 16 kHz 4-channel WAV waveform |
+| `audio_path` | Relative WAV path (`audio/core/...`, `audio/realworld_a/...`, `audio/realworld_b/...`) |
+| `format` | Expected answer format |
+| `question` | Complete English prompt including coordinate convention and output format instructions |
+| `options` | List of `{"label", "text"}` for multiple-choice items; empty list otherwise |
+| `answer` | Readable reference answer |
+| `scoring` | Deterministic scoring rule dictionary consumed by `evaluate_spheraqa.py` |
 
-Each complete waveform starts with isolated, numbered reference sounds, followed by the main spatial mixture. The question gives the reference intervals, main-window start, trigger times and source-level convention. Reference sounds supply a one-metre-equivalent pressure reference. The same source signals and output gain are used in the main mixture, with signals repeating every 1.6 seconds. Direct-path propagation includes travel-time delay and inverse-distance pressure attenuation. All query times in these questions refer to the complete recording, including the reference sounds.
+Optional grouping keys for causal diagnostics (`block_id`, `view`, `equal_w_group_id`, `equal_w_variant`, `pair_group_id`, `target_speaker_slot`) and scene metadata (`scene_env`, `clip_id`, `source_labels`) are included where applicable.
 
-Reference answers are calculated from Cartesian source trajectories. An independent implementation checks source selection and the resulting geometry; complete waveforms are also checked against the declared propagation model. Questions that require source selection or an additional spatial operation are constructed so that the checked wrong-source and omitted-operation results fall outside the correct answer's scoring interval. These checks concern the specified physical model and operations.
+## Scoring Modes
 
-### Height selection
+`evaluate_spheraqa.py` implements nine deterministic rules:
 
-This subset contains 72 groups of three related recordings, with two questions per recording. A `block_id` identifies the three views:
+- `choice`: single-letter option matching with negation filtering and `<think>` stripping.
+- `categorical`: exact/synonym matching for closed labels (`left`/`right`, `front`/`back`, `up`/`down`, `near`/`far`, `moving`/`stationary`).
+- `pair_choice`: pairwise distance or elevation ordering between two named sources.
+- `navigation`: four-way listener turning command (`front`, `left`, `right`, `back`).
+- `integer`: exact active source count parsing.
+- `scalar`: numeric comparison with unit normalization (`cm` to `m`, directional sign hints). Default tolerances: `20°` azimuth (circular), `10°` elevation, `1.0 m` distance.
+- `json_coords`: joint azimuth/elevation/distance JSON check using the same tolerances.
+- `trajectory`: JSON trajectory check enforcing motion-type match (`static` vs `dynamic`), strictly increasing timestamps, and per-point 3D polar tolerances.
+- `wer_threshold`: normalized word-error-rate threshold with length cap and competing-speaker margin.
 
-| `view` | Physical change |
-| --- | --- |
-| `base` | The reference geometry |
-| `radius` | Source distances change while their direction rays are preserved |
-| `elevation` | Source directions rotate while radial trajectories and the complete omnidirectional W signal are preserved |
+All accuracy metrics report cluster-bootstrap 95% confidence intervals grouped by recording or causal pair ID.
 
-Each question selects the highest or lowest emitter by Cartesian height and asks for its azimuth. Height and elevation are distinct: height also depends on distance. The paired views let researchers compare responses when either distance or elevation changes the height ordering. The 216 recordings include 108 static and 108 moving views, with two, three and four emitters represented equally. Full waveforms and spatial reference values have been checked by independent reconstruction.
+## Audio Specification
 
-The generated subsets share 24 groups of source recordings. Their `source_group_id` values identify those groups across both subsets. Use recording, block or source-group units as appropriate when estimating variability; multiple questions from the same recording are related observations.
-
-## Question fields
-
-Each line of `spheraqa.jsonl` is one JSON object.
-
-| Field | Meaning |
-| --- | --- |
-| `id` | Unique question identifier, used to join model responses with questions |
-| `audio_path` | WAV path relative to the repository root |
-| `recording_id` | SHA-256 of the complete WAV file |
-| `question` | Text presented to the model, including the required coordinate and output conventions |
-| `answer` | Reference answer |
-| `level` | `L1`, `L2` or `L3` |
-| `task` | Question family |
-| `split` | `test`; all supplied questions belong to the evaluation set |
-| `subset` | One of the three recording conditions described above |
-| `scoring` | Required answer components and their comparison rules |
-| `source_group_id` | Present for generated recordings; groups questions that use the same source-recording group |
-| `block_id`, `view` | Present for height-selection questions; identify related physical views |
-| `source_count`, `motion`, `content` | Source count, motion and sound-content labels where available |
-
-`recording_id` identifies a waveform. `source_group_id` instead identifies a group of original sound ingredients that can appear in several generated waveforms. `block_id` identifies the three related height-selection views. These fields describe different units and should be used according to the analysis being performed.
-
-`make_prompts.py` exports only the question ID, audio path, question text and audio-format specification. Feed the question and actual waveform to the model. Reference answers, scoring fields and grouping information are used for evaluation and analysis.
-
-## Media and scoring
-
-`media.jsonl` records the WAV path, SHA-256, byte size, frame count, duration, sample rate and channel convention. `audio_parts.json` lists the independent archives containing those files. `prepare_audio.py` verifies their contents before completing extraction.
-
-The scoring specification in each question defines the requested numerical, categorical or semantic components. Azimuth is compared on a circle; elevation, distance and shortest angular separation use absolute error. The standard tolerances are 20°, 10°, 1 m and 20°, respectively. An answer must satisfy every requested component to receive one point. Trajectory answers must cover the requested time points and any explicit time range, with 0.051 seconds allowed for timestamp rounding.
-
-For L3, `gpt-4o-2024-11-20` extracts numerical or categorical claims from the model's final answer without receiving reference values for that extraction. The code checks quoted evidence and computes numerical errors. Source identities are matched from the original final answer in the context of the question. Required semantic explanations are compared with their reference propositions. Every supplied L3 answer is processed by the specified model.
-
-The [reference result](examples/summary.json) reports SpheraAudio's accuracy on all 1,825 L3 questions. [Model settings](examples/model_metadata.json), original responses, individual decisions and recorded GPT replies accompany it. `replay_example.py` recomputes the decisions from those replies with network access disabled.
+- Format: 16 kHz, 4-channel, IEEE float32 WAV
+- Channel order: **ACN/SN3D** (`W, Y, Z, X`)
+- Coordinate convention: listener at `(0, 0, 0)` facing `+X`; azimuth `0°` front, `+90°` left, `-90°` right, `±180°` back; elevation `0°` ear-level, `+90°` up, `-90°` down; distance in meters.

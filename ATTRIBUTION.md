@@ -1,5 +1,16 @@
 # Source attribution
 
+## Additional source datasets
+
+- **FLEURS** (Conneau et al., 2022, CC BY 4.0): multilingual speech recordings used in controlled two-speaker spatial mixtures inside `SpheraQA-Core`.
+- **STARSS23** (Shimada et al., 2023): real-room first-order Ambisonics recordings included in `SpheraQA-Core`.
+- **LOCATA** (Evers et al., 2020): acoustic source localization and tracking corpus recordings included in `SpheraQA-Core`.
+- **AISHELL** (Bu et al., 2017): speech recordings used in controlled spatial scenes inside `SpheraQA-Core`.
+- **SpheraQA-RealWorld-A**: self-recorded Zoom H3-VR first-order Ambisonics recordings across indoor and quiet outdoor scenes.
+- **SpheraQA-RealWorld-B**: YouTube 360° four-channel Ambisonics sources referenced exclusively by video ID and timestamp in `realworld_b_youtube_manifest.jsonl`; raw YouTube audio is not redistributed.
+
+## FSD50K per-recording credits
+
 Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font, Xavier Serra. FSD50K: an Open Dataset of Human-Labeled Sound Events. arXiv, 2020.
 
 FSD50K dataset-level licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Per-recording licences below also apply.

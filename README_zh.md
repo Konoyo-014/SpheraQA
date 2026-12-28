@@ -2,85 +2,85 @@
 
 [English](README.md)
 
-SpheraQA 是空间音频理解评测数据集，包含 **22,197 道题和 7,686 段一阶 Ambisonics（FOA）录音**，评测模型的空间感知、声源关系判断，以及位置和朝向变化的推理能力。
+SpheraQA 是统一采用 **3 层 × 18 项细粒度子任务** 体系的英文空间音频理解评测基准，共包含 **14,600 道题目**，全部使用本地 Python 确定性程序评分（不依赖任何外部大模型 API）。数据集由三个子集组成：
 
-| 层级 | 任务内容 | 题数 |
-| --- | --- | ---: |
-| L1：空间感知 | 方向、距离、坐标、声源数量、运动和轨迹 | 18,223 |
-| L2：空间关系 | 相对位置、距离比较和转向导航 | 2,149 |
-| L3：空间推理 | 声源识别、旋转、距离变化、声源选择和几何推理 | 1,825 |
-| 合计 | | 22,197 |
+| 子集 | 题目数量 | 音频数量 | 音频格式与分发方式 |
+| --- | ---: | ---: | --- |
+| `SpheraQA-Core` | 9,000 | 4,323 | 16 kHz 四通道 FOA（`ACN/SN3D`），经 SHA-256 校验后以压缩分卷托管于 ModelScope |
+| `SpheraQA-RealWorld-A` | 3,200 | 844 | 16 kHz 四通道 FOA（`ACN/SN3D`），Zoom H3-VR 实录，托管于 ModelScope |
+| `SpheraQA-RealWorld-B` | 2,400 | 885 | 16 kHz 四通道 FOA（`ACN/SN3D`），提供 YouTube 视频 ID、起始时间戳、英文三人共识标注与一键抽取脚本 |
+| **合计** | **14,600** | **6,052** | 全部子集统一坐标系与确定性评分器 |
 
-全部评测题保存在 `spheraqa.jsonl` 中。每题包含音频路径、参考答案和评分规则。[数据说明](DATASET.md)介绍了录音条件、题型及各字段的含义。
+## 3 层 × 18 项标准子任务
 
-## 获取数据集
+| 层级 | 标准 `task` 名称 | Core | RealWorld-A | RealWorld-B | 合计 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| L1 空间感知 | `l1_continuous_doa_distance` | 500 | 380 | 400 | 1,280 |
+| L1 空间感知 | `l1_polar_coords_and_trajectory` | 500 | 0 | 0 | 500 |
+| L1 空间感知 | `l1_directional_hemifield` | 500 | 280 | 400 | 1,180 |
+| L1 空间感知 | `l1_source_count_and_acoustics` | 500 | 140 | 0 | 640 |
+| L1 空间感知 | `l1_motion_state` | 500 | 200 | 400 | 1,100 |
+| L1 空间感知 | `l1_motion_direction_3d` | 500 | 200 | 0 | 700 |
+| L2 多声源关系 | `l2_location_given_identity` | 500 | 400 | 400 | 1,300 |
+| L2 多声源关系 | `l2_identity_given_location` | 500 | 0 | 0 | 500 |
+| L2 多声源关系 | `l2_target_speech_transcription` | 500 | 0 | 0 | 500 |
+| L2 多声源关系 | `l2_pairwise_distance_and_elevation` | 500 | 400 | 400 | 1,300 |
+| L2 多声源关系 | `l2_relative_direction_and_navigation` | 500 | 0 | 0 | 500 |
+| L2 多声源关系 | `l2_spatiotemporal_order_and_interval` | 500 | 400 | 0 | 900 |
+| L3 高阶空间推理 | `l3_controlled_yaw_and_bearing` | 500 | 0 | 0 | 500 |
+| L3 高阶空间推理 | `l3_causal_height_and_equal_w` | 500 | 0 | 0 | 500 |
+| L3 高阶空间推理 | `l3_counterfactual_listener_rotation` | 500 | 400 | 400 | 1,300 |
+| L3 高阶空间推理 | `l3_counterfactual_source_intervention` | 500 | 0 | 0 | 500 |
+| L3 高阶空间推理 | `l3_multihop_spatiotemporal_reasoning` | 500 | 200 | 0 | 700 |
+| L3 高阶空间推理 | `l3_physical_consistency_and_abduction` | 500 | 200 | 0 | 700 |
+| **合计** | **18 项标准子任务** | **9,000** | **3,200** | **2,400** | **14,600** |
 
-完整数据集保存在 [ModelScope](https://modelscope.cn/datasets/Konoyo/SpheraQA)。本仓库提供音频准备、题目导出和评分程序。ModelScope 下载工具需要 Python 3.10 或更新版本。在本仓库根目录下载题库、音频清单和压缩包，再解压录音：
+详细字段说明、评分容差与 RealWorld-B 抽取流程见 [DATASET.md](DATASET.md)。
+
+## 下载与准备音频
+
+数据压缩包与题库托管于 [ModelScope](https://modelscope.cn/datasets/Konoyo/SpheraQA)。
 
 ```bash
-python3 -m pip install "modelscope>=1.40.3"
-modelscope download Konoyo/SpheraQA --repo-type dataset --local-dir . --include spheraqa.jsonl media.jsonl audio_parts.json "audio/parts/*"
+python3 -m pip install "modelscope>=1.40.3" numpy scipy soundfile
+modelscope download Konoyo/SpheraQA --repo-type dataset --local-dir . \
+  --include spheraqa.jsonl media.jsonl audio_parts.json \
+  realworld_b_youtube_manifest.jsonl realworld_b_consensus_annotations.jsonl "audio/parts/*"
 python3 prepare_audio.py
 ```
 
-`audio/parts/` 中的 47 个压缩包共约 **19.95 GB**，可以独立解压，包含 **26.61 小时的四通道 WAV 录音**，解压后占用约 **24.52 GB**。`audio_parts.json` 保存各压缩包的准确大小和 SHA-256，`media.jsonl` 保存各录音的对应信息，解压程序会逐一检查。已经解压的录音可用 `python3 prepare_audio.py --verify-only` 再次核对。
+校验已解压音频完整性：
 
-所有录音的采样率均为 16 kHz，采用 ACN/SN3D，通道依次为 **W、Y、Z、X**。模型需要读取完整的四通道波形。控制场景在主混合录音之前包含独立声源参考片段，这些片段也是模型输入的一部分。
+```bash
+python3 prepare_audio.py --verify-only
+```
 
-## 评测模型
+### RealWorld-B（YouTube 360° FOA 合规获取）
 
-使用 Python 3.9 或更新版本。所附脚本只依赖 Python 标准库。
+本仓库与 ModelScope 不直接分发第三方 YouTube 原始音轨。请使用 `prepare_realworld_b.py`（依赖 `yt-dlp` 与 `ffmpeg`）依据 `realworld_b_youtube_manifest.jsonl` 从原视频链接下载四通道 Ambisonics 音轨、按精确起始秒数切片并重采样至 16 kHz 四通道 `ACN/SN3D` WAV：
 
-先导出模型需要的问题和音频路径：
+```bash
+python3 -m pip install yt-dlp
+python3 prepare_realworld_b.py --manifest realworld_b_youtube_manifest.jsonl --output-dir . --workers 4
+python3 prepare_realworld_b.py --manifest realworld_b_youtube_manifest.jsonl --output-dir . --verify-only
+```
+
+## 运行确定性评测
+
+全部 14,600 道题目采用本地程序评分，不需要 API 密钥或网络连接：
 
 ```bash
 python3 make_prompts.py --output prompts.jsonl
+# 将模型原始输出保存为 predictions.jsonl：{"id": "...", "predicted_answer": "...", "capped": false}
+python3 evaluate_spheraqa.py --predictions predictions.jsonl --output summary.json --show-tasks
 ```
 
-逐行读取 `prompts.jsonl`，把 `question` 中的问题文本和 `audio_path` 指向的完整波形交给模型。音频路径相对于仓库根目录；保留 `id`，用于对应问题与回答。导出文件提供模型输入，参考答案和评分字段保留在题库中。
-
-将模型的原始回答写入 `model_answers.jsonl`，每行保存一个 JSON 对象：
-
-```json
-{"id":"spheraqa_...","predicted_answer":"模型的原始回答","capped":false}
-```
-
-`id` 必须与导出问题的 ID 完全相同。如果生成达到输出长度上限，将 `capped` 设为 `true`。
-
-把 `.env.example` 复制为 `.env`，填写 Chat Completions API 的密钥和服务地址，然后加载配置、评分并统计准确率：
+通过 `--subset`（`all` / `core` / `realworld_a` / `realworld_b`）和 `--level`（`all` / `L1` / `L2` / `L3`）筛选评测子集。运行评分器单元测试与参考答案自检：
 
 ```bash
-set -a
-source .env
-set +a
-
-python3 generate_prediction.py --input model_answers.jsonl --output scored.jsonl --workers 8
-python3 compute_acc.py --input scored.jsonl --show-subcategory --output summary.json
+python3 tests/test_scorer.py
 ```
 
-判分模型为 **`gpt-4o-2024-11-20`**，每条已提供的 L3 回答都会经过该模型。L1、L2 使用数值和类别规则；需要理解自由文本时，也由同一模型抽取回答内容。数值误差由评分程序计算。
+## 许可与署名
 
-只评测一个层级时，在 `make_prompts.py` 和 `generate_prediction.py` 中使用相同的 `--level L1`、`--level L2` 或 `--level L3` 参数。统计程序会从评分文件读取层级。评分中断后，使用相同的输入、输出路径，并在 `generate_prediction.py` 命令中加入 `--resume` 即可继续。
-
-## 评分规则
-
-准确率按全部必要答案成分均正确的题目比例计算。方位角使用圆周误差，允许误差为 20°；仰角为 10°，距离为 1 m，最短方位夹角为 20°。轨迹回答必须覆盖每个指定时刻，时间匹配允许 0.051 秒误差，以容纳时间戳的小数舍入。回答中明确写出的时刻和时间范围也必须符合题目要求。
-
-缺失回答和达到生成长度上限的回答计零分。API 失败会保留为未完成状态，需要重试后才能统计准确率。逐题评分文件保存判定结果及实际使用的 GPT 回复。
-
-## 参考结果
-
-| 模型 | 层级 | 正确题数 / 总题数 | 准确率 |
-| --- | --- | ---: | ---: |
-| SpheraAudio | L3 | 436 / 1,825 | 23.89% |
-
-[examples/](examples/)提供这次评测的完整回答、逐题分数、实际 GPT 回复和[模型设置](examples/model_metadata.json)。模型使用 SpheraAudio joint-SFT 第 1633 步权重，以贪心方式生成，并读取完整 FOA 录音。1,825 条回答均正常结束，没有达到生成长度上限。
-
-以下命令使用保存的回复重新计算分数，无需 API 密钥或网络连接：
-
-```bash
-python3 replay_example.py --output results/replayed_l3.jsonl
-python3 compute_acc.py --input results/replayed_l3.jsonl --show-subcategory
-```
-
-代码采用 [Apache-2.0](LICENSE)。控制场景使用的 FSD50K 录音，其作者署名和原始链接见 [ATTRIBUTION.md](ATTRIBUTION.md)。
+评测代码与工具脚本采用 [Apache-2.0](LICENSE) 许可。各类源音频的已有许可与署名要求见 [LICENSE.md](LICENSE.md) 与 [ATTRIBUTION.md](ATTRIBUTION.md)。
